@@ -1,54 +1,138 @@
 # Workshop Manager
 
-Workshop Manager es un proyecto de formación para construir una API de gestión
-empresarial con Django.
+Workshop Manager es un proyecto de formación para construir una aplicación de
+gestión empresarial modular. El objetivo funcional es administrar cuentas,
+clientes y proyectos, y posteriormente incorporar presupuestos con revisiones.
 
-## Objetivo
+## Arquitectura y tecnologías
 
-Implementar de forma incremental un monolito modular API-First para administrar
-cuentas, clientes, proyectos y presupuestos.
+- Monolito modular con Django y API-First mediante Django REST Framework.
+- Las rutas API se versionan bajo `/api/v1/`.
+- La base de datos activa para desarrollo es SQLite. PostgreSQL es la base
+  objetivo, pero su servidor todavía no está configurado.
+- En el entorno de desarrollo actual están disponibles Python 3.15.3, Django
+  6.1.4, Django REST Framework 3.18.3 y Psycopg 3.3.11. Las dependencias fijadas
+  están en `requirements.txt`; Python 3.15.3 describe el entorno actual, no una
+  versión mínima declarada del proyecto.
+- La interfaz HTML/CSS/JavaScript, HTMX y Tailwind CSS está prevista para una
+  fase futura; no forma parte de la implementación actual.
 
-## Funcionalidades previstas
+## Aplicaciones
 
-- Cuentas y permisos de usuario.
-- Gestión y archivado de clientes.
-- Proyectos con estados controlados.
-- Presupuestos con revisiones y líneas.
+| Aplicación | Responsabilidad y estado |
+|---|---|
+| `accounts` | Implementada: usuario personalizado, tipos interno/externo, autenticación, grupos y administración de cuentas. |
+| `customers` | Implementada: clientes, asociación `CustomerContact` y API de clientes; API de contactos pendiente. |
+| `projects` | Implementada: proyectos asociados a clientes, estados y archivado; modelo y API. |
+| `estimates` | Aplicación creada; modelos y funcionalidades de presupuestos pendientes. |
+| `config` | Configuración Django y composición de las rutas versionadas. |
 
-## Tecnologías previstas
+## Preparar el entorno
 
-- **Instaladas en `.venv`:** Python 3.15.3, Django 6.1.4, Django REST
-  Framework 3.18.3 y Psycopg 3.3.11.
-- **Base de datos activa para desarrollo:** SQLite.
-- **Base de datos objetivo:** PostgreSQL. El servidor aún no está configurado.
-- **Interfaz prevista para fases posteriores:** HTML, CSS, JavaScript, HTMX y
-  Tailwind CSS.
+Se necesita Python disponible en PATH. Crea y activa un entorno virtual desde la
+raíz del repositorio:
 
-## Estado actual
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python manage.py migrate
+```
+
+En macOS o Linux, activa el entorno con:
+
+```sh
+source .venv/bin/activate
+```
+
+La configuración se lee de variables de entorno. Django no carga archivos
+`.env` por sí solo.
+
+| Variable | Comportamiento configurado |
+|---|---|
+| `DJANGO_DEBUG` | Por defecto `true`. |
+| `DJANGO_SECRET_KEY` | Obligatoria cuando `DJANGO_DEBUG` es falso. En modo debug, si falta, Django genera una clave temporal para ese proceso. |
+| `DJANGO_ALLOWED_HOSTS` | Por defecto `localhost,127.0.0.1`. |
+| `DJANGO_DB_ENGINE` | Por defecto `django.db.backends.sqlite3`. |
+| `DJANGO_DB_NAME` | Por defecto `db.sqlite3` en la raíz del proyecto. |
+| `DJANGO_DB_USER`, `DJANGO_DB_PASSWORD`, `DJANGO_DB_HOST`, `DJANGO_DB_PORT` | Parámetros de conexión; por defecto están vacíos. |
+
+Configura las variables necesarias en el entorno del sistema antes de ejecutar
+Django. No guardes secretos en el repositorio.
+
+## Ejecutar y comprobar
+
+Desde la raíz del repositorio y con el entorno virtual activo:
+
+```sh
+python manage.py check
+python manage.py runserver
+```
+
+Para ejecutar todas las pruebas o las de las aplicaciones principales:
+
+```sh
+python manage.py test
+python manage.py test apps.accounts apps.customers apps.projects
+```
+
+Otras comprobaciones disponibles:
+
+```sh
+python manage.py check --database default
+python manage.py makemigrations --check --dry-run
+python manage.py showmigrations accounts customers projects
+```
+
+Las migraciones de `accounts`, `customers` y `projects` están aplicadas en la
+base de desarrollo SQLite. En un entorno nuevo, `python manage.py migrate` crea
+el esquema local a partir de las migraciones del proyecto.
+
+## Estado funcional
 
 ### Implementado
 
-- Proyecto Django modular con `config` y las aplicaciones `accounts`,
-  `customers`, `projects` y `estimates`.
-- Modelo de autenticación `accounts.User`, basado en `AbstractUser`, con tipos
-  `internal` y `external`. Las cuentas nuevas son externas por defecto; las
-  cuentas existentes se clasifican como internas mediante migración.
-- Restricciones para evitar que usuarios externos obtengan privilegios internos,
-  y administración de cuentas limitada en Django Admin.
-- Modelos `Customer` y `CustomerContact`: un cliente puede tener varios contactos
-  externos, y cada usuario externo puede estar asociado a un único cliente.
-- Backend de autenticación que bloquea usuarios inactivos y usuarios externos
-  sin contacto asociado.
-- Migraciones de `accounts` y `customers` aplicadas en la base SQLite local.
+- `accounts.User` deriva de `AbstractUser` y distingue usuarios `internal` y
+  `external`. Los usuarios externos no reciben privilegios internos; su
+  autenticación requiere un contacto asociado y las cuentas inactivas no
+  autentican.
+- `Customer` contiene nombre obligatorio, email y teléfono opcionales, y estado
+  de archivado. Email y teléfono no son únicos.
+- `CustomerContact` relaciona un cliente con un usuario externo: un cliente puede
+  tener varios contactos y cada usuario se vincula como máximo a un contacto.
+- `Project` tiene nombre obligatorio, descripción opcional, cliente obligatorio,
+  estado y archivado independientes. El cliente está protegido contra borrado
+  cuando tiene proyectos asociados.
+- Las API requieren un usuario interno activo de `administrators` o `sales`.
+  `is_staff` por sí solo no concede acceso; los usuarios externos no acceden.
+  El grupo `sales` tiene alcance a los recursos de toda la empresa. Solo
+  `administrators` puede archivar. `PUT` y `DELETE` no están habilitados.
 
-### Pendiente
+Endpoints implementados:
 
-- Endpoints API de signup/login y recursos de negocio. DRF está configurado bajo
-  `/api/v1/`, con acceso anónimo denegado por defecto.
-- Modelos y funcionalidades de proyectos y presupuestos.
-- Configurar y verificar una instancia PostgreSQL; SQLite sigue siendo la base
-  activa de desarrollo.
+| Método | Endpoint | Operación |
+|---|---|---|
+| `GET`, `POST` | `/api/v1/customers/` | Listar y crear clientes |
+| `GET`, `PATCH` | `/api/v1/customers/{id}/` | Consultar y modificar parcialmente |
+| `POST` | `/api/v1/customers/{id}/archive/` | Archivar; solo `administrators` |
+| `GET`, `POST` | `/api/v1/projects/` | Listar y crear proyectos |
+| `GET`, `PATCH` | `/api/v1/projects/{id}/` | Consultar y modificar parcialmente |
+| `POST` | `/api/v1/projects/{id}/complete/` | Completar un proyecto activo |
+| `POST` | `/api/v1/projects/{id}/cancel/` | Cancelar un proyecto activo |
+| `POST` | `/api/v1/projects/{id}/archive/` | Archivar; solo `administrators` |
 
-La suite actual contiene 20 tests para `accounts` y `customers`. Las
-comprobaciones de Django y de consistencia de migraciones pasan en el entorno
-local.
+Los cambios de estado solo se realizan con `complete` o `cancel`; no se pueden
+reabrir proyectos completados o cancelados. `PATCH` no permite modificar
+directamente el estado ni el archivado. El archivado no elimina registros ni
+cambia el estado del proyecto.
+
+### Pendiente o planificado
+
+- Registro y login mediante API, y endpoints para gestionar `CustomerContact`.
+- Presupuestos, revisiones, líneas y sus reglas de negocio.
+- Configurar y verificar una instancia PostgreSQL.
+- Interfaz web; sus tecnologías previstas no están instaladas como parte de esta
+  fase.
+
+La suite completa más reciente pasó **55 tests**. La arquitectura detalla la
+estrategia de pruebas y la validación actual.

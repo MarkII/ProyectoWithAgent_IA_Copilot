@@ -65,3 +65,6 @@ $RECYCLE.BIN/
 *.rej
 ~$*
 .DS_Store
+
+# Historial privado de prompts
+/docs/historial_prompts.txt

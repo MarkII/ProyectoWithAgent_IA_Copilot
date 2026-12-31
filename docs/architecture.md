@@ -1,22 +1,27 @@
 # Workshop Manager API — arquitectura de referencia
 
-Este documento consolida las decisiones aprobadas para el MVP y distingue esas
-decisiones de los supuestos específicos del entrenamiento y de las funcionalidades
-futuras. Es la referencia técnica para la implementación posterior; no implica que
-las funcionalidades descritas ya estén implementadas.
+Este documento consolida las decisiones aprobadas para el MVP y contrasta el
+estado implementado con las funcionalidades futuras. Es la referencia técnica
+del proyecto; las secciones de roadmap y presupuestos distinguen explícitamente
+lo planificado de lo que ya existe en código.
 
 ## 1. Estado del proyecto
 
-El entorno virtual contiene Python 3.15.3, Django 6.1.4, Django REST Framework
-3.18.3 y Psycopg 3.3.11. SQLite es el backend activo para desarrollo temporal;
-el servidor PostgreSQL aún no está configurado. Las versiones instaladas están
-fijadas en `requirements.txt`.
+El entorno de desarrollo actual dispone de Python 3.15.3, Django 6.1.4, Django
+REST Framework 3.18.3 y Psycopg 3.3.11; las dependencias fijadas están en
+`requirements.txt`. SQLite es el backend activo para desarrollo; el servidor
+PostgreSQL aún no está configurado.
 
 El proyecto Django y las cuatro aplicaciones están creados. `accounts.User`
 está configurado. La implementación actual distingue usuarios internos y
 externos; `customers` contiene los modelos `Customer` y `CustomerContact`.
-Las nuevas migraciones se generan en esta fase, pero no se aplican todavía.
-No hay endpoints API de registro/login ni endpoints de negocio.
+Las migraciones de `accounts`, `customers` y `projects` están aplicadas en la
+base de desarrollo SQLite. Las API REST de clientes y proyectos están
+implementadas bajo `/api/v1/`. Estimates, los endpoints de contactos y el
+registro/login por API siguen pendientes. PostgreSQL todavía no está configurado.
+
+La suite completa más reciente pasó **55 tests**. La auditoría técnica y de
+seguridad más reciente no encontró hallazgos críticos, altos ni medios.
 
 ## 2. Decisiones aprobadas
 
@@ -41,31 +46,49 @@ No hay endpoints API de registro/login ni endpoints de negocio.
   Las cuentas que existían antes de introducir el campo se clasifican como
   `internal` en la migración.
 - Los usuarios externos no pueden tener privilegios de staff/superusuario,
-  permisos directos ni pertenecer a grupos.
+  permisos directos ni pertenecer a grupos. El modelo y las señales protegen
+  estas reglas.
 - `Employee` es una entidad diferente de `User`; no forma parte del MVP.
 - Autenticación obligatoria y autorización mediante grupos `administrators` y
   `sales`.
 - Filtrar los querysets según los permisos del usuario.
 - Priorizar archivado/desactivación en lugar de borrar información comercial.
+- El backend `CustomerLinkedModelBackend` conserva el comportamiento de
+  `ModelBackend`, bloquea usuarios inactivos y exige `CustomerContact` para
+  autenticar usuarios externos.
+- DRF está configurado con `SessionAuthentication`; no hay endpoints de signup
+  o login por API en esta fase.
 - Usar `BigAutoField` inicialmente. Los identificadores no sustituyen controles
   de autorización.
 - Tests con Django `TestCase` y DRF `APITestCase`.
 
 ### Clientes
 
-- El nombre es obligatorio.
-- Email y teléfono son opcionales y no tienen restricción de unicidad.
-- Archivar sin borrar destructivamente el registro ni su historial.
+- `Customer` tiene `name` obligatorio (`CharField`, máximo 255 caracteres),
+  `email` opcional (`EmailField`), `phone` opcional (`CharField`, máximo 50) y
+  `is_archived` falso por defecto.
+- Email y teléfono no tienen restricción de unicidad.
+- `CustomerContact` contiene una FK obligatoria a `Customer` y una relación
+  `OneToOneField` obligatoria a `User`; ambas usan `on_delete=PROTECT`.
+- Un contacto solo puede relacionarse con un usuario `external`; las credenciales
+  permanecen en `User`; la validación del modelo rechaza usuarios internos. Un
+  cliente puede tener varios contactos y la relación uno a uno impide asociar un
+  usuario a más de un contacto.
+- Archivar conserva el registro; no se borra destructivamente el cliente.
 
 ### Proyectos
 
-- Cada proyecto pertenece a un cliente.
-- Estados: `active`, `completed` y `cancelled`.
-- Transiciones: `active` a `completed` o `cancelled`.
-- No se permite reabrir proyectos en el MVP.
-- El archivado es independiente del estado.
+- `Project.name` es obligatorio (máximo 200 caracteres) y `description` es
+  opcional.
+- Cada proyecto tiene una FK obligatoria a `Customer`, protegida con
+  `on_delete=PROTECT`. Un cliente puede tener varios proyectos; cada proyecto
+  pertenece a un único cliente.
+- `status` admite `active`, `completed` y `cancelled`, con `active` por defecto;
+  `is_archived` es falso por defecto y es independiente del estado.
+- Solo se permiten `active -> completed` y `active -> cancelled`. No se permite
+  reabrir un proyecto completado o cancelado.
 
-### Presupuestos
+### Presupuestos — diseño aprobado, pendiente de implementación
 
 - Un proyecto puede tener varias propuestas independientes.
 - Una propuesta puede tener varias revisiones.
@@ -90,8 +113,8 @@ No hay endpoints API de registro/login ni endpoints de negocio.
 
 ## 3. Estructura de aplicaciones
 
-Estructura lógica prevista; no todos los archivos tienen que crearse desde el
-primer cambio:
+Estructura actual de alto nivel; cada aplicación evoluciona a medida que se
+implementa:
 
 ```text
 manage.py
@@ -124,10 +147,12 @@ futuras de API no deben alterar silenciosamente el contrato `/api/v1/`.
 - **accounts:** modelo `User`, clasificación interna/externa, administración de
   cuentas en Django Admin y permisos/grupos. No define `Employee`.
 - **customers:** datos y ciclo de archivado de clientes, y asociación de usuarios
-  externos mediante `CustomerContact`.
-- **projects:** proyectos, relación con cliente, estados y archivado.
-- **estimates:** propuestas, revisiones, líneas, importes y transiciones de
-  estado.
+  externos mediante `CustomerContact`. La API de clientes está implementada; la
+  API de contactos está pendiente.
+- **projects:** proyectos, relación protegida con cliente, estados y archivado.
+  El modelo y la API están implementados.
+- **estimates:** aplicación creada; propuestas, revisiones, líneas, importes y
+  transiciones siguen planificados, no implementados.
 - **config:** configuración Django y composición de URLs versionadas.
 
 ## 4. Relaciones principales
@@ -143,6 +168,9 @@ erDiagram
     USER o|--o{ ESTIMATE_REVISION : "actua en"
 ```
 
+Las entidades de `Estimate`, revisiones y líneas del diagrama representan el
+diseño aprobado; todavía no están implementadas.
+
 ### Consideraciones del modelo
 
 - `User` usa el `BigAutoField` predeterminado y se deriva de `AbstractUser`.
@@ -153,13 +181,16 @@ erDiagram
   de que existiera el registro externo.
 - `CustomerContact` relaciona un usuario externo con un cliente. Mantiene
   credenciales en `User` y la relación empresarial en `customers`; no añade
-  campos de contacto no aprobados.
+  campos de contacto no aprobados. La relación con `User` es uno a uno y no
+  permite reasignar el usuario mediante `update`/`bulk_update`.
 - `customers` depende de `accounts.User` mediante `AUTH_USER_MODEL`; `accounts`
   no importa `customers`. Esta dirección evita dependencias circulares.
-- `Customer` tiene nombre obligatorio, email/teléfono opcionales y datos de
-  archivado. No se impone unicidad de email ni teléfono.
-- `Project` referencia obligatoriamente a `Customer` y mantiene estado y
-  archivado en campos distintos.
+- `Customer` tiene nombre obligatorio, email/teléfono opcionales, email y teléfono
+  no únicos, y `is_archived=False` por defecto.
+- `Project` tiene nombre obligatorio, descripción opcional, FK obligatoria a
+  `Customer` con `on_delete=PROTECT`, `status=active` e
+  `is_archived=False` por defecto. Una restricción de base de datos limita los
+  valores de estado.
 - `Estimate` representa una propuesta independiente asociada a un `Project`.
 - `EstimateRevision` representa una versión de esa propuesta. Su número de
   revisión debe ser único dentro de la propuesta.
@@ -173,24 +204,31 @@ erDiagram
 
 ## 5. API y seguridad
 
-La API requiere autenticación. La matriz de permisos se aplica tanto a cada acción
-como al queryset: los endpoints de listado no pueden exponer registros que el
-usuario no tenga permitido consultar. La visibilidad comercial aprobada comprende
-los recursos de la empresa, sin segmentación por vendedor en el MVP.
+La API requiere autenticación mediante `SessionAuthentication` (configuración DRF
+actual). La autorización se comprueba en las acciones y en los querysets. Para
+customers y projects solo se autoriza a usuarios internos activos de
+`administrators` o `sales`; `is_staff` por sí solo no concede acceso. Los usuarios
+externos no acceden a estas APIs en esta fase. La visibilidad de `sales` comprende
+los recursos de toda la empresa; no hay segmentación por vendedor en el MVP.
 
-Solo el grupo `administrators` puede archivar. No se exponen operaciones que
-eliminen registros comerciales de forma destructiva. La administración de cuentas
+Solo el grupo `administrators` puede archivar. No se exponen operaciones `PUT` ni
+`DELETE`. `PATCH` no permite modificar directamente `is_archived` en clientes ni
+`status`/`is_archived` en proyectos; esas entradas se rechazan. El archivado no
+elimina registros ni cambia el estado del proyecto. La administración de cuentas
 se efectúa desde Django Admin.
 
 Las cuentas internas se provisionan internamente y sus permisos se asignan con
 grupos. El tipo externo no puede elevarse a interno mediante un cambio del modelo;
 los usuarios externos tampoco pueden recibir flags de staff/superusuario,
 permisos directos ni grupos. El Django Admin limita la administración de cuentas
-a superusuarios o miembros internos de `administrators`.
+a superusuarios o usuarios internos activos con `is_staff` y pertenecientes a
+`administrators` (sujetos también a los permisos de Django Admin).
 
-El backend de autenticación rechaza cuentas externas sin `CustomerContact`. La
-futura operación de registro deberá asignar el tipo externo en el servidor y
-crear la asociación con el cliente mediante un proceso autorizado.
+`CustomerLinkedModelBackend` hereda de `ModelBackend`, bloquea usuarios inactivos
+y rechaza cuentas externas sin `CustomerContact`. Las operaciones de registro y
+login por API no están implementadas. Una futura operación de registro deberá
+asignar el tipo externo en el servidor y crear la asociación con el cliente
+mediante un proceso autorizado.
 
 El mecanismo concreto para autenticación de clientes externos no está definido
 por esta arquitectura. No incorporar JWT ni OAuth2 sin una necesidad justificada
@@ -200,8 +238,9 @@ Principios de implementación:
 
 - Denegar acceso anónimo a recursos empresariales.
 - No serializar contraseñas, credenciales ni campos internos innecesarios.
-- Validar datos y transiciones en serializers; proteger también invariantes
-  persistentes con restricciones de base de datos cuando corresponda.
+- Validar las entradas en serializers y mantener las reglas de dominio en el
+  servidor; proteger las invariantes persistentes con restricciones de base de
+  datos cuando corresponda.
 - No aceptar del cliente importes derivados que el servidor puede calcular.
 - Usar transacciones para operaciones compuestas, como crear una revisión con
   sus líneas, si su atomicidad lo requiere.
@@ -211,10 +250,39 @@ Principios de implementación:
 
 ### Recursos iniciales
 
-Rutas representativas del contrato previsto:
+Rutas implementadas:
 
-- `/api/v1/customers/` y `/api/v1/customers/{id}/`
-- `/api/v1/projects/` y `/api/v1/projects/{id}/`
+- `GET, POST /api/v1/customers/`
+- `GET, PATCH /api/v1/customers/{id}/`
+- `POST /api/v1/customers/{id}/archive/`
+
+Las operaciones de listado, detalle, creación y modificación parcial requieren
+un usuario autenticado de tipo `internal` perteneciente a `administrators` o
+`sales`. `is_staff` por sí solo no concede acceso. El archivado requiere además
+pertenecer a `administrators`. `PUT` y `DELETE` no están habilitados; el campo
+`is_archived` se rechaza explícitamente en `PATCH`. Archivar conserva el registro
+y los clientes archivados siguen incluidos en las consultas. No hay endpoints
+para `CustomerContact`. En Django Admin el indicador de archivado es de solo
+lectura para usuarios que no pertenezcan a `administrators`.
+
+Rutas de proyectos implementadas:
+
+- `GET, POST /api/v1/projects/`
+- `GET, PATCH /api/v1/projects/{id}/`
+- `POST /api/v1/projects/{id}/complete/`
+- `POST /api/v1/projects/{id}/cancel/`
+- `POST /api/v1/projects/{id}/archive/`
+
+Cada proyecto tiene un nombre obligatorio de hasta 200 caracteres, una
+descripción opcional, una relación obligatoria y protegida con `Customer`, estado
+y archivado. Un cliente puede tener varios proyectos y cada proyecto pertenece a
+un solo cliente. El serializer rechaza cambios directos de `status` o
+`is_archived`; las acciones `complete` y `cancel` solo permiten transiciones
+desde `active`. El archivado es independiente del estado y exclusivo de
+`administrators`.
+
+Rutas de presupuestos previstas:
+
 - `/api/v1/estimates/` y `/api/v1/estimates/{id}/`
 - `/api/v1/estimates/{id}/revisions/`
 - `/api/v1/revisions/{id}/lines/`
@@ -232,8 +300,10 @@ active -> completed
 active -> cancelled
 ```
 
-`completed` y `cancelled` no se reabren en el MVP. Archivar no modifica el estado.
-El archivado no elimina ni modifica las propuestas o revisiones relacionadas.
+`completed` y `cancelled` no se reabren en el MVP. Los cambios de estado se hacen
+mediante las acciones `complete` y `cancel`; `PATCH` no acepta `status` ni
+`is_archived`. Archivar no modifica el estado ni elimina el proyecto o las
+propuestas y revisiones relacionadas. Solo `administrators` puede archivar.
 
 ### Presupuestos y revisiones
 
@@ -272,33 +342,35 @@ backend posteriormente sin cambiar la lógica de negocio. La configuración real
 de PostgreSQL, sus credenciales y la validación de conexión se aplazan hasta
 preparar ese entorno. Django no carga archivos `.env` por sí solo.
 
-El modelo `User` se definió antes de su primera migración. Las migraciones
-posteriores de modelos de negocio deberán conservar las dependencias de
-`AUTH_USER_MODEL`. Las pruebas de integración de producción deberán ejecutarse
-contra PostgreSQL; SQLite no será el único verificador del esquema o las
-restricciones.
+Las migraciones de `accounts`, `customers` y `projects` están aplicadas en la
+base SQLite de desarrollo. `projects.0001_initial` depende de
+`customers.0001_initial`. El modelo `User` se definió antes de su primera
+migración; futuras migraciones deben conservar las dependencias de
+`AUTH_USER_MODEL`. PostgreSQL sigue siendo el objetivo y aún no está configurado.
+SQLite no será el único verificador de producción.
 
 ## 8. Estrategia de testing
 
-- **Django `TestCase`:** modelos, restricciones, cálculos y reglas de dominio.
+- **Django `TestCase`:** modelos, relaciones, restricciones y reglas de dominio.
 - **DRF `APITestCase`:** endpoints, autenticación, permisos, serialización y
   respuestas HTTP.
-- Probar acceso anónimo denegado, accesos permitidos por grupo y denegaciones para
-  operaciones de archivado de `sales`.
-- Probar tipos de usuario, inmutabilidad del tipo, prohibición de privilegios
-  internos para usuarios externos y asociación del contacto externo con un
-  cliente.
-- Probar que una cuenta externa sin contacto no autentica, y que las operaciones
-  `update`/`bulk_update` no evitan la inmutabilidad ni la validación del contacto.
-- Probar que una cuenta inactiva no autentica.
-- Probar que email/teléfono no tienen unicidad y que se aceptan como opcionales.
-- Probar transiciones de proyectos, ausencia de reapertura y archivado
-  independiente.
-- Probar varias propuestas por proyecto, varias revisiones, inmutabilidad tras
-  enviar y actor/fecha de aceptación o rechazo.
-- Probar cálculos con `Decimal`, tasa fiscal guardada por revisión y redondeo
-  `ROUND_HALF_UP` a dos decimales.
-- Probar que no hay borrado destructivo del historial comercial.
+- Los tests implementados cubren `accounts`, `customers` y `projects`: permisos
+  por tipo/estado/grupo, campos y relaciones, archivado, métodos HTTP, estados y
+  transiciones. Incluyen protección contra borrar clientes con proyectos.
+- Comandos habituales:
+
+  ```sh
+  python manage.py test
+  python manage.py test apps.accounts apps.customers apps.projects
+  python manage.py check
+  python manage.py check --database default
+  python manage.py makemigrations --check --dry-run
+  ```
+
+- La suite completa más reciente pasó (**55 tests**). La auditoría técnica y de
+  seguridad más reciente no encontró hallazgos críticos, altos ni medios.
+- Los tests de presupuestos y sus cálculos son criterios futuros; esos módulos
+  aún no están implementados.
 
 ## 9. Supuestos de entrenamiento y límites
 
@@ -334,7 +406,7 @@ Estos puntos no deben confundirse con reglas legales o requisitos de producción
 |---|---|---|
 | 1. Base del proyecto | **Base Django/DRF y SQLite temporal completada.** La preparación de PostgreSQL queda aplazada. | Proyecto reconocido por Django; SQLite conecta; dependencias de Python fijadas en `requirements.txt`. |
 | 2. Accounts | **Modelo `User(AbstractUser)` ampliado con tipo interno/externo; grupos y permisos internos quedan bajo gestión autorizada.** | El tipo no cambia tras crear la cuenta; usuarios externos no reciben privilegios internos; pruebas del modelo pasan. |
-| 3. Customers | **Modelos `Customer` y `CustomerContact` definidos.** API y archivado quedan pendientes. | Nombre obligatorio; email/teléfono opcionales y no únicos; cada contacto externo se vincula a un cliente; `sales` accede según permisos; solo `administrators` archiva. |
-| 4. Projects | Cliente relacionado, estados aprobados, transiciones y archivado independiente. | FK obligatoria al cliente; solo se permiten transiciones desde `active`; no hay reapertura; archivar no borra historial; pruebas de permisos y reglas pasan. |
-| 5. Estimates | Propuestas, revisiones, líneas, cálculos decimales y aceptación/rechazo. | Varias propuestas por proyecto y revisiones por propuesta; revisión enviada inmutable; actor/fecha registrados; EUR y tasa fiscal por revisión; redondeo probado; sin descuentos ni borrado histórico. |
-| 6. Contrato API | Revisar rutas `/api/v1/`, documentación y tests de integración completos. | Endpoints y permisos documentados; respuestas y errores verificables; suite `TestCase`/`APITestCase` pasa contra PostgreSQL. |
+| 3. Customers | **Modelos `Customer`/`CustomerContact` y API REST de clientes implementados; migraciones aplicadas en SQLite.** La API de contactos queda pendiente. | CRUD permitido de forma no destructiva para `administrators`/`sales`; archivado solo para `administrators`; tests API y permisos pasan. |
+| 4. Projects | **Modelo y API REST de proyectos implementados; migración aplicada en SQLite.** | FK obligatoria a cliente; nombre obligatorio y descripción opcional; solo transiciones desde `active`; sin reapertura; archivar no altera estado ni elimina historial; tests pasan. |
+| 5. Estimates | **Pendiente de implementación.** Diseño aprobado para propuestas, revisiones, líneas, cálculos decimales y aceptación/rechazo. | Varias propuestas por proyecto y revisiones por propuesta; revisión enviada inmutable; actor/fecha registrados; EUR y tasa fiscal por revisión; redondeo probado; sin descuentos ni borrado histórico. |
+| 6. Validación de despliegue | **Pendiente:** configurar PostgreSQL y validar allí las migraciones, restricciones y suite de integración. | Endpoints y permisos documentados; respuestas y errores verificables; suite `TestCase`/`APITestCase` pasa contra PostgreSQL. |
