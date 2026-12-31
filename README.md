@@ -26,11 +26,29 @@ cuentas, clientes, proyectos y presupuestos.
 
 ## Estado actual
 
-Existe el esqueleto del proyecto Django con `config` y las aplicaciones
-`accounts`, `customers`, `projects` y `estimates`. El modelo personalizado
-`accounts.User` está configurado y su migración inicial se aplicó en SQLite.
-DRF está configurado bajo `/api/v1/`, pero todavía no hay endpoints funcionales
-ni modelos de negocio para clientes, proyectos o presupuestos.
+### Implementado
 
-Las funcionalidades de gestión descritas arriba siguen siendo alcance previsto,
-no funcionalidades implementadas.
+- Proyecto Django modular con `config` y las aplicaciones `accounts`,
+  `customers`, `projects` y `estimates`.
+- Modelo de autenticación `accounts.User`, basado en `AbstractUser`, con tipos
+  `internal` y `external`. Las cuentas nuevas son externas por defecto; las
+  cuentas existentes se clasifican como internas mediante migración.
+- Restricciones para evitar que usuarios externos obtengan privilegios internos,
+  y administración de cuentas limitada en Django Admin.
+- Modelos `Customer` y `CustomerContact`: un cliente puede tener varios contactos
+  externos, y cada usuario externo puede estar asociado a un único cliente.
+- Backend de autenticación que bloquea usuarios inactivos y usuarios externos
+  sin contacto asociado.
+- Migraciones de `accounts` y `customers` aplicadas en la base SQLite local.
+
+### Pendiente
+
+- Endpoints API de signup/login y recursos de negocio. DRF está configurado bajo
+  `/api/v1/`, con acceso anónimo denegado por defecto.
+- Modelos y funcionalidades de proyectos y presupuestos.
+- Configurar y verificar una instancia PostgreSQL; SQLite sigue siendo la base
+  activa de desarrollo.
+
+La suite actual contiene 20 tests para `accounts` y `customers`. Las
+comprobaciones de Django y de consistencia de migraciones pasan en el entorno
+local.

@@ -13,9 +13,10 @@ el servidor PostgreSQL aún no está configurado. Las versiones instaladas está
 fijadas en `requirements.txt`.
 
 El proyecto Django y las cuatro aplicaciones están creados. `accounts.User`
-está configurado y su migración inicial se aplicó en SQLite. Todavía no existen
-modelos de negocio ni endpoints funcionales para clientes, proyectos o
-presupuestos.
+está configurado. La implementación actual distingue usuarios internos y
+externos; `customers` contiene los modelos `Customer` y `CustomerContact`.
+Las nuevas migraciones se generan en esta fase, pero no se aplican todavía.
+No hay endpoints API de registro/login ni endpoints de negocio.
 
 ## 2. Decisiones aprobadas
 
@@ -28,6 +29,19 @@ presupuestos.
 - Una empresa por instalación; no implementar multitenencia en el MVP.
 - Crear un modelo propio `User` basado en `AbstractUser` y configurarlo antes
   de la primera migración.
+- Mantener un único modelo de autenticación con tipos `internal` y `external`;
+  el modelo rechaza cambios de tipo después de crear la cuenta. Las futuras
+  interfaces deben asignarlo en el servidor y no exponerlo como campo editable.
+- Las cuentas internas se crean mediante procesos internos y reciben sus
+  permisos por grupos. `is_staff` y `is_superuser` no representan el tipo.
+- Los usuarios externos se asocian a un cliente mediante `CustomerContact`.
+  Un cliente puede tener varios contactos; cada usuario externo se asocia a un
+  solo cliente.
+- El tipo predeterminado para una cuenta nueva es `external` (mínimo privilegio).
+  Las cuentas que existían antes de introducir el campo se clasifican como
+  `internal` en la migración.
+- Los usuarios externos no pueden tener privilegios de staff/superusuario,
+  permisos directos ni pertenecer a grupos.
 - `Employee` es una entidad diferente de `User`; no forma parte del MVP.
 - Autenticación obligatoria y autorización mediante grupos `administrators` y
   `sales`.
@@ -107,9 +121,10 @@ futuras de API no deben alterar silenciosamente el contrato `/api/v1/`.
 
 ### Responsabilidades
 
-- **accounts:** modelo `User`, administración de cuentas en Django Admin y
-  permisos/grupos. No define `Employee`.
-- **customers:** datos y ciclo de archivado de clientes.
+- **accounts:** modelo `User`, clasificación interna/externa, administración de
+  cuentas en Django Admin y permisos/grupos. No define `Employee`.
+- **customers:** datos y ciclo de archivado de clientes, y asociación de usuarios
+  externos mediante `CustomerContact`.
 - **projects:** proyectos, relación con cliente, estados y archivado.
 - **estimates:** propuestas, revisiones, líneas, importes y transiciones de
   estado.
@@ -120,6 +135,8 @@ futuras de API no deben alterar silenciosamente el contrato `/api/v1/`.
 ```mermaid
 erDiagram
     CUSTOMER ||--o{ PROJECT : "tiene"
+    CUSTOMER ||--o{ CUSTOMER_CONTACT : "asocia"
+    USER ||--o| CUSTOMER_CONTACT : "identidad"
     PROJECT ||--o{ ESTIMATE : "contiene propuestas"
     ESTIMATE ||--|{ ESTIMATE_REVISION : "tiene revisiones"
     ESTIMATE_REVISION ||--o{ ESTIMATE_LINE : "contiene líneas"
@@ -129,6 +146,16 @@ erDiagram
 ### Consideraciones del modelo
 
 - `User` usa el `BigAutoField` predeterminado y se deriva de `AbstractUser`.
+- `User.user_type` distingue `internal` y `external`; el tipo predeterminado para
+  cuentas nuevas es `external`; el modelo rechaza cambiarlo después de crear la
+  cuenta y las futuras interfaces deben mantenerlo no editable.
+- La migración clasifica como `internal` las cuentas preexistentes, creadas antes
+  de que existiera el registro externo.
+- `CustomerContact` relaciona un usuario externo con un cliente. Mantiene
+  credenciales en `User` y la relación empresarial en `customers`; no añade
+  campos de contacto no aprobados.
+- `customers` depende de `accounts.User` mediante `AUTH_USER_MODEL`; `accounts`
+  no importa `customers`. Esta dirección evita dependencias circulares.
 - `Customer` tiene nombre obligatorio, email/teléfono opcionales y datos de
   archivado. No se impone unicidad de email ni teléfono.
 - `Project` referencia obligatoriamente a `Customer` y mantiene estado y
@@ -154,6 +181,16 @@ los recursos de la empresa, sin segmentación por vendedor en el MVP.
 Solo el grupo `administrators` puede archivar. No se exponen operaciones que
 eliminen registros comerciales de forma destructiva. La administración de cuentas
 se efectúa desde Django Admin.
+
+Las cuentas internas se provisionan internamente y sus permisos se asignan con
+grupos. El tipo externo no puede elevarse a interno mediante un cambio del modelo;
+los usuarios externos tampoco pueden recibir flags de staff/superusuario,
+permisos directos ni grupos. El Django Admin limita la administración de cuentas
+a superusuarios o miembros internos de `administrators`.
+
+El backend de autenticación rechaza cuentas externas sin `CustomerContact`. La
+futura operación de registro deberá asignar el tipo externo en el servidor y
+crear la asociación con el cliente mediante un proceso autorizado.
 
 El mecanismo concreto para autenticación de clientes externos no está definido
 por esta arquitectura. No incorporar JWT ni OAuth2 sin una necesidad justificada
@@ -248,6 +285,12 @@ restricciones.
   respuestas HTTP.
 - Probar acceso anónimo denegado, accesos permitidos por grupo y denegaciones para
   operaciones de archivado de `sales`.
+- Probar tipos de usuario, inmutabilidad del tipo, prohibición de privilegios
+  internos para usuarios externos y asociación del contacto externo con un
+  cliente.
+- Probar que una cuenta externa sin contacto no autentica, y que las operaciones
+  `update`/`bulk_update` no evitan la inmutabilidad ni la validación del contacto.
+- Probar que una cuenta inactiva no autentica.
 - Probar que email/teléfono no tienen unicidad y que se aceptan como opcionales.
 - Probar transiciones de proyectos, ausencia de reapertura y archivado
   independiente.
@@ -290,8 +333,8 @@ Estos puntos no deben confundirse con reglas legales o requisitos de producción
 | Fase | Alcance | Criterios de aceptación |
 |---|---|---|
 | 1. Base del proyecto | **Base Django/DRF y SQLite temporal completada.** La preparación de PostgreSQL queda aplazada. | Proyecto reconocido por Django; SQLite conecta; dependencias de Python fijadas en `requirements.txt`. |
-| 2. Accounts | **Modelo `User(AbstractUser)`, `AUTH_USER_MODEL`, registro en Django Admin y migración inicial aplicados en SQLite.** Queda pendiente configurar grupos/permisos y sus pruebas. | `accounts.0001_initial` crea `User`; migración aplicada; grupos, permisos y pruebas de acceso se completarán antes de exponer recursos de negocio. |
-| 3. Customers | Modelo y API de clientes, validación de nombre/contacto y archivado. | Nombre obligatorio; email/teléfono opcionales y no únicos; `sales` puede acceder a recursos empresariales; solo `administrators` archiva; tests en PostgreSQL pasan. |
+| 2. Accounts | **Modelo `User(AbstractUser)` ampliado con tipo interno/externo; grupos y permisos internos quedan bajo gestión autorizada.** | El tipo no cambia tras crear la cuenta; usuarios externos no reciben privilegios internos; pruebas del modelo pasan. |
+| 3. Customers | **Modelos `Customer` y `CustomerContact` definidos.** API y archivado quedan pendientes. | Nombre obligatorio; email/teléfono opcionales y no únicos; cada contacto externo se vincula a un cliente; `sales` accede según permisos; solo `administrators` archiva. |
 | 4. Projects | Cliente relacionado, estados aprobados, transiciones y archivado independiente. | FK obligatoria al cliente; solo se permiten transiciones desde `active`; no hay reapertura; archivar no borra historial; pruebas de permisos y reglas pasan. |
 | 5. Estimates | Propuestas, revisiones, líneas, cálculos decimales y aceptación/rechazo. | Varias propuestas por proyecto y revisiones por propuesta; revisión enviada inmutable; actor/fecha registrados; EUR y tasa fiscal por revisión; redondeo probado; sin descuentos ni borrado histórico. |
 | 6. Contrato API | Revisar rutas `/api/v1/`, documentación y tests de integración completos. | Endpoints y permisos documentados; respuestas y errores verificables; suite `TestCase`/`APITestCase` pasa contra PostgreSQL. |
