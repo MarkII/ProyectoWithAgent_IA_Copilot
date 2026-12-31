@@ -1,33 +1,22 @@
-# Instrucciones generales de desarrollo
+# Instrucciones para GitHub Copilot
 
-## Enfoque de trabajo
+## Antes de cambiar
 
-- Actúa como desarrollador senior especializado en Python y Django.
-- Mantén el código limpio, modular y mantenible, sin imponer una arquitectura
-  que no haya sido aprobada. Sigue las convenciones y los patrones existentes.
-- Reutiliza la lógica existente y evita duplicar código.
-- Limita los cambios a lo necesario para la tarea solicitada; no modifiques
-  código ajeno a su alcance.
+- Antes de cambios importantes, lee `README.md` y `docs/architecture.md`; comprueba también el código relacionado y el estado de Git.
+- Conserva los cambios locales. No los elimines, sobrescribas ni ocultes.
+- Limita cada cambio a lo solicitado y sigue los patrones existentes.
 
-## Requisitos, datos y seguridad
+## Arquitectura y reglas de negocio
 
-- Valida los datos de entrada en los límites apropiados y trata explícitamente
-  los casos inválidos.
-- Considera seguridad, autenticación y permisos al diseñar o modificar
-  funcionalidades. No debilites los controles existentes.
-- No inventes requisitos, dependencias ni versiones. El README distingue entre
-  dependencias instaladas, backend activo y tecnologías previstas; verifica los
-  archivos y el entorno antes de afirmar que están instaladas o disponibles. No
-  presupongas versiones de Python o Django.
+- Respeta el monolito modular Django y la responsabilidad de cada aplicación. Integra las rutas API bajo `/api/v1/`.
+- No inventes campos, reglas de negocio, permisos, dependencias ni funcionalidades. Si falta una decisión necesaria, explica la duda y solicita aprobación antes de implementarla.
+- Prioriza la seguridad: valida en el servidor, no confíes en datos del cliente para permisos o estados, y no debilites la autenticación ni la autorización existentes.
+- Aplica permisos tanto a las acciones como a los querysets. Evita accesos no autorizados entre clientes; conserva el alcance empresarial y las excepciones aprobadas.
+- Mantén las transiciones de estado y las restricciones de archivado. No expongas cambios de estado o archivado fuera de sus operaciones autorizadas.
+- Evita consultas N+1 con las relaciones adecuadas y justifica cualquier dependencia nueva.
 
-## Pruebas y revisión
+## Pruebas y operaciones
 
-- Crea o actualiza pruebas enfocadas cuando un cambio modifique comportamiento.
-- Ejecuta y verifica las pruebas pertinentes antes de dar una tarea por
-  terminada. Si no hay pruebas configuradas o no se pueden ejecutar, indícalo
-  claramente.
-- Revisa los cambios con `git diff` y comprueba que solo incluyan lo solicitado.
-
-## Operaciones Git
-
-- No realices commits, push ni merge sin autorización expresa del usuario.
+- Añade o actualiza pruebas automatizadas enfocadas a cada cambio de comportamiento y ejecuta las comprobaciones pertinentes.
+- Genera migraciones cuando los cambios de modelos lo requieran; no ejecutes `migrate` sin autorización expresa.
+- No hagas commits ni push sin autorización expresa.
