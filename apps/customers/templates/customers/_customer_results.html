@@ -1,0 +1,65 @@
+{% if customers %}
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Nombre
+                        </th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Email
+                        </th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Teléfono
+                        </th>
+                        <th scope="col" class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Acciones
+                        </th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for customer in customers %}
+                        <tr class="hover:bg-slate-50">
+                            <td class="whitespace-nowrap px-4 py-4 text-sm font-medium text-slate-900 sm:px-6">
+                                {{ customer.name }}
+                            </td>
+                            <td class="px-4 py-4 text-sm text-slate-600 sm:px-6">
+                                {{ customer.email|default:"—" }}
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600 sm:px-6">
+                                {{ customer.phone|default:"—" }}
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-4 text-right text-sm sm:px-6">
+                                <button
+                                    type="button"
+                                    class="rounded-md px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    hx-get="{% url 'customer_web:edit' customer.pk %}"
+                                    hx-include="#customer-search"
+                                    hx-target="#customer-form-container"
+                                    hx-swap="innerHTML"
+                                >
+                                    Editar
+                                </button>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+        {% if query %}
+            <h2 class="text-base font-semibold text-slate-900">No se encontraron clientes</h2>
+            <p class="mt-1 text-sm text-slate-600">
+                Prueba con otro nombre o email.
+            </p>
+        {% else %}
+            <h2 class="text-base font-semibold text-slate-900">Todavía no hay clientes</h2>
+            <p class="mt-1 text-sm text-slate-600">
+                Los clientes aparecerán aquí cuando estén registrados.
+            </p>
+        {% endif %}
+    </div>
+{% endif %}
