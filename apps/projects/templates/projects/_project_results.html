@@ -1,0 +1,152 @@
+{% if projects %}
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Proyecto
+                        </th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Cliente
+                        </th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Descripción
+                        </th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Estado
+                        </th>
+                        <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Archivado
+                        </th>
+                        <th scope="col" class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-6">
+                            Acciones
+                        </th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for project in projects %}
+                        <tr class="align-top hover:bg-slate-50">
+                            <td class="whitespace-nowrap px-4 py-4 text-sm font-medium text-slate-900 sm:px-6">
+                                {{ project.name }}
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm text-slate-600 sm:px-6">
+                                {{ project.customer.name }}
+                            </td>
+                            <td class="max-w-xs px-4 py-4 text-sm text-slate-600 sm:px-6">
+                                {{ project.description|default:"—"|truncatechars:120 }}
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm sm:px-6">
+                                {% if project.status == "active" %}
+                                    <span class="inline-flex rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">
+                                        Activo
+                                    </span>
+                                {% elif project.status == "completed" %}
+                                    <span class="inline-flex rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800">
+                                        Completado
+                                    </span>
+                                {% else %}
+                                    <span class="inline-flex rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                                        Cancelado
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-4 text-sm sm:px-6">
+                                {% if project.is_archived %}
+                                    <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                                        Archivado
+                                    </span>
+                                {% else %}
+                                    <span class="text-slate-400">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="min-w-52 px-4 py-4 text-right text-sm sm:px-6">
+                                <div class="flex flex-wrap justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        class="rounded-md px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                        hx-get="{% url 'project_web:edit' project.pk %}"
+                                        hx-include="#project-search"
+                                        hx-target="#project-form-container"
+                                        hx-swap="innerHTML"
+                                    >
+                                        Editar
+                                    </button>
+                                    {% if project.status == "active" %}
+                                        <form
+                                            method="post"
+                                            action="{% url 'project_web:complete' project.pk %}"
+                                            hx-post="{% url 'project_web:complete' project.pk %}"
+                                            hx-confirm="¿Completar el proyecto «{{ project.name }}»?"
+                                            hx-target="#project-action-notice"
+                                            hx-swap="innerHTML"
+                                        >
+                                            {% csrf_token %}
+                                            <input type="hidden" name="q" value="{{ query }}">
+                                            <button
+                                                type="submit"
+                                                class="rounded-md px-3 py-1.5 font-semibold text-green-700 hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-green-600"
+                                            >
+                                                Completar
+                                            </button>
+                                        </form>
+                                        <form
+                                            method="post"
+                                            action="{% url 'project_web:cancel' project.pk %}"
+                                            hx-post="{% url 'project_web:cancel' project.pk %}"
+                                            hx-confirm="¿Cancelar el proyecto «{{ project.name }}»?"
+                                            hx-target="#project-action-notice"
+                                            hx-swap="innerHTML"
+                                        >
+                                            {% csrf_token %}
+                                            <input type="hidden" name="q" value="{{ query }}">
+                                            <button
+                                                type="submit"
+                                                class="rounded-md px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-600"
+                                            >
+                                                Cancelar
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                    {% if can_archive_projects and not project.is_archived %}
+                                        <form
+                                            method="post"
+                                            action="{% url 'project_web:archive' project.pk %}"
+                                            hx-post="{% url 'project_web:archive' project.pk %}"
+                                            hx-confirm="¿Archivar el proyecto «{{ project.name }}»?"
+                                            hx-target="#project-action-notice"
+                                            hx-swap="innerHTML"
+                                        >
+                                            {% csrf_token %}
+                                            <input type="hidden" name="q" value="{{ query }}">
+                                            <button
+                                                type="submit"
+                                                class="rounded-md px-3 py-1.5 font-semibold text-amber-800 hover:bg-amber-50 focus:outline-none focus:ring-2 focus:ring-amber-600"
+                                            >
+                                                Archivar
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+        {% if query %}
+            <h2 class="text-base font-semibold text-slate-900">No se encontraron proyectos</h2>
+            <p class="mt-1 text-sm text-slate-600">
+                Prueba con otro nombre de proyecto o cliente.
+            </p>
+        {% else %}
+            <h2 class="text-base font-semibold text-slate-900">Todavía no hay proyectos</h2>
+            <p class="mt-1 text-sm text-slate-600">
+                Los proyectos aparecerán aquí cuando estén registrados.
+            </p>
+        {% endif %}
+    </div>
+{% endif %}

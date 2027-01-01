@@ -19,6 +19,40 @@
             <p class="mt-2 text-sm text-slate-600">
                 Consulta los clientes registrados en la empresa.
             </p>
+            <nav
+                class="mt-5 flex flex-wrap gap-2 border-t border-slate-200 pt-4"
+                aria-label="Navegación principal"
+            >
+                <a
+                    href="{% url 'customer_web:list' %}"
+                    aria-current="page"
+                    class="inline-flex items-center rounded-lg bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700"
+                >
+                    Clientes
+                </a>
+                <a
+                    href="{% url 'project_web:list' %}"
+                    class="inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                    Proyectos
+                </a>
+                <a
+                    href="#customer-search"
+                    class="inline-flex items-center rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                    Buscar
+                </a>
+                <button
+                    type="button"
+                    class="inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                    hx-get="{% url 'customer_web:create' %}"
+                    hx-include="#customer-search"
+                    hx-target="#customer-form-container"
+                    hx-swap="innerHTML"
+                >
+                    Nuevo cliente
+                </button>
+            </nav>
         </div>
     </header>
 
@@ -44,6 +78,8 @@
                 Buscando...
             </p>
         </section>
+
+        <div id="customer-form-container" class="mt-6" aria-live="polite"></div>
 
         <section class="mt-6" aria-label="Resultados de clientes">
             <div id="customer-results" aria-live="polite">

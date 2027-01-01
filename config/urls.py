@@ -13,5 +13,6 @@ urlpatterns = [
         name='login',
     ),
     path('web/customers/', include('apps.customers.web_urls')),
+    path('web/projects/', include('apps.projects.web_urls')),
     path('api/v1/', include('config.api.v1.urls')),
 ]

@@ -1,0 +1,10 @@
+{% include "projects/_project_list_update.html" %}
+{% if is_error %}
+    <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800" role="alert">
+        {{ message }}
+    </div>
+{% else %}
+    <div class="rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-800" role="status">
+        {{ message }}
+    </div>
+{% endif %}
