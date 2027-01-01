@@ -9,10 +9,10 @@ clientes y proyectos, y posteriormente incorporar presupuestos con revisiones.
 - Monolito modular Django con API REST de Django REST Framework y páginas HTML
   renderizadas mediante Django Templates.
 - Las rutas API se versionan bajo `/api/v1/`.
-- La interfaz de clientes usa Django Templates, HTMX y Tailwind CSS Play CDN
-  para estilos. Es una configuración de aprendizaje/desarrollo, no recomendada
-  para producción; allí Tailwind debe compilarse y servirse como archivo
-  estático propio.
+- Las interfaces web de clientes y proyectos usan Django Templates y HTMX
+  2.0.4; Tailwind CSS se carga mediante Play CDN. Es una configuración de
+  aprendizaje/desarrollo, no recomendada para producción; allí Tailwind debe
+  compilarse y servirse como archivo estático propio.
 - La base de datos activa para desarrollo es SQLite. PostgreSQL es la base
   objetivo, pero su servidor todavía no está configurado.
 - En el entorno de desarrollo actual están disponibles Python 3.15.3, Django
@@ -40,26 +40,34 @@ grupos `administrators` o `sales`; ser `is_staff` no concede acceso. Los usuario
 externos y usuarios internos sin grupo autorizado reciben una denegación.
 
 El buscador consulta por nombre o email y actualiza solo los resultados mediante
-HTMX. La creación y edición cargan un fragmento con `hx-get` y envían un
-`ModelForm` con `hx-post`; los errores se muestran en el formulario y el listado
-se actualiza con un intercambio HTMX fuera de banda. Los campos editables son
-nombre, email y teléfono. La plantilla usa el ORM directamente; no altera ni
-duplica los endpoints de la API REST. El menú permite volver al listado, saltar
-a la búsqueda o abrir la creación; cada fila ofrece su acción de edición.
+HTMX tras 400 ms sin escritura. La creación y edición cargan un fragmento con
+`hx-get` y envían un `ModelForm` con `hx-post`; los errores se muestran en el
+fragmento del formulario y, al guardar, el listado se actualiza con
+`hx-swap-oob`. Los POST incluyen el token CSRF de Django. Los campos editables
+son nombre, email y teléfono. Las vistas consultan el ORM directamente; la web
+no altera ni duplica los endpoints de la API REST. El menú permite volver al
+listado, saltar a la búsqueda o abrir la creación; cada fila ofrece su acción de
+edición.
 
 ## Interfaz web de proyectos
 
 La página de proyectos está en `/web/projects/`. Muestra nombre, cliente,
 descripción, estado y archivado, y permite buscar por nombre del proyecto o del
 cliente. Usuarios internos activos de `administrators` y `sales` pueden crear y
-editar proyectos con sus clientes. Los formularios no permiten cambiar estado
-ni archivado.
+editar proyectos con sus clientes mediante `ModelForms`. `hx-get` carga los
+formularios y `hx-post` los envía; los errores de validación vuelven en el
+fragmento del formulario y, si se guarda, HTMX actualiza el listado fuera de
+banda. Los POST incluyen el token CSRF de Django. Los formularios no permiten
+cambiar estado ni archivado.
 
-Los proyectos activos tienen acciones HTMX para completar o cancelar, ambas con
-confirmación. Django valida que el proyecto siga activo; no se pueden reabrir
-proyectos completados o cancelados. Los usuarios de `administrators` también
-pueden archivar proyectos desde la interfaz; `sales` no tiene esa acción.
-Archivar conserva el registro y no cambia su estado.
+La búsqueda por nombre de proyecto o cliente actualiza resultados parciales con
+HTMX tras 400 ms sin escritura. Los proyectos activos tienen acciones POST
+HTMX para completar o cancelar, ambas con confirmación; la respuesta parcial
+actualiza el listado. Django valida que el proyecto siga activo; no se pueden
+reabrir proyectos completados o cancelados. Los usuarios de `administrators`
+también pueden archivar proyectos desde la interfaz mediante POST HTMX con
+confirmación; `sales` no tiene esa acción. Archivar conserva el registro y no
+cambia su estado.
 
 ## Preparar el entorno
 
@@ -193,8 +201,9 @@ Rutas de interfaz web implementadas:
 - Presupuestos, revisiones, líneas y sus reglas de negocio.
 - Configurar y verificar una instancia PostgreSQL.
 
-Tailwind Play CDN y HTMX se cargan desde CDN para este ejercicio; esa entrega
-externa no es una configuración adecuada para producción.
+HTMX 2.0.4 y Tailwind CSS Play CDN se cargan desde CDN en las páginas web para
+este ejercicio; el CDN de Tailwind no es una configuración adecuada para
+producción y debe sustituirse por assets compilados y servidos localmente.
 
 La suite completa más reciente pasó **90 tests**. La arquitectura detalla la
 estrategia de pruebas y la validación actual.

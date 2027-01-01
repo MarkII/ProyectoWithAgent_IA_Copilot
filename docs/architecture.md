@@ -21,8 +21,8 @@ implementadas bajo `/api/v1/`. Estimates, los endpoints de contactos y el
 registro/login por API siguen pendientes. La página web de consulta y búsqueda
 de clientes está implementada con Django Templates y HTMX; incluye consulta,
 búsqueda, creación y edición. La interfaz web de proyectos ofrece listado,
-búsqueda, creación, edición y las transiciones de estado aprobadas. PostgreSQL
-todavía no está configurado.
+búsqueda, creación, edición, las transiciones de estado aprobadas y el archivado
+restringido a administradores. PostgreSQL todavía no está configurado.
 
 La suite completa más reciente pasó **90 tests**. La auditoría técnica y de
 seguridad más reciente no encontró hallazgos críticos, altos ni medios.
@@ -164,7 +164,7 @@ futuras de API no deben alterar silenciosamente el contrato `/api/v1/`.
   pendiente.
 - **projects:** proyectos, relación protegida con cliente, estados y archivado.
   El modelo, la API y la interfaz web para listar, buscar, crear, editar,
-  completar y cancelar están implementados.
+  completar, cancelar y archivar están implementados.
 - **estimates:** aplicación creada; propuestas, revisiones, líneas, importes y
   transiciones siguen planificados, no implementados.
 - **config:** configuración Django y composición de URLs versionadas.
@@ -320,7 +320,7 @@ Rutas de interfaz web de clientes implementadas:
 
 - `GET /web/customers/`: página HTML completa con nombre, email y teléfono.
 - `GET /web/customers/search/`: fragmento HTML filtrado por nombre o email.
-  HTMX envía la consulta tras una pausa de 400 ms y reemplaza solo el contenedor
+  HTMX envía la consulta tras 400 ms sin escritura y reemplaza solo el contenedor
   de resultados.
 - `GET, POST /web/customers/create/`: carga y valida el `ModelForm` para crear
   clientes.
@@ -339,7 +339,7 @@ Rutas de interfaz web de proyectos implementadas:
 
 - `GET /web/projects/`: listado completo, con cliente y acciones válidas.
 - `GET /web/projects/search/`: fragmento HTMX filtrado por nombre del proyecto o
-  nombre del cliente.
+  nombre del cliente; la consulta se envía tras 400 ms sin escritura.
 - `GET, POST /web/projects/create/`: carga y procesa el formulario de creación.
 - `GET, POST /web/projects/{id}/edit/`: carga y procesa el formulario de edición.
 - `POST /web/projects/{id}/complete/` y
@@ -354,9 +354,13 @@ servidor rechaza cualquier transición que ya no parta de `active`. El archivado
 web también pide confirmación antes de enviar POST y actualiza el indicador de
 archivado con `hx-swap-oob`.
 
-La interfaz incluye el script de HTMX 2.0.4 y Tailwind Play CDN sin
-infraestructura Node/npm; el CDN de Tailwind está destinado solo al desarrollo y
-debe sustituirse por assets compilados y servidos localmente antes de producción.
+`hx-get` carga los formularios como fragmentos y `hx-post` envía los datos. Los
+errores de validación se devuelven en el fragmento del formulario; tras guardar,
+el listado se sustituye fuera de banda. Los formularios y acciones POST incluyen
+protección CSRF de Django. La interfaz incluye el script de HTMX 2.0.4 y
+Tailwind CSS Play CDN, sin infraestructura Node/npm; el CDN de Tailwind está
+destinado solo al desarrollo y debe sustituirse por assets compilados y servidos
+localmente antes de producción.
 
 Rutas de presupuestos previstas:
 
