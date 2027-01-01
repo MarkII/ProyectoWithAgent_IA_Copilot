@@ -18,7 +18,9 @@ externos; `customers` contiene los modelos `Customer` y `CustomerContact`.
 Las migraciones de `accounts`, `customers` y `projects` están aplicadas en la
 base de desarrollo SQLite. Las API REST de clientes y proyectos están
 implementadas bajo `/api/v1/`. Estimates, los endpoints de contactos y el
-registro/login por API siguen pendientes. PostgreSQL todavía no está configurado.
+registro/login por API siguen pendientes. La página web de consulta y búsqueda
+de clientes está implementada con Django Templates y HTMX. PostgreSQL todavía no
+está configurado.
 
 La suite completa más reciente pasó **55 tests**. La auditoría técnica y de
 seguridad más reciente no encontró hallazgos críticos, altos ni medios.
@@ -29,6 +31,9 @@ seguridad más reciente no encontró hallazgos críticos, altos ni medios.
 
 - Aplicación web como monolito modular Django, con Django REST Framework (DRF)
   como interfaz API-First.
+- Las páginas HTML se renderizan con Django Templates. La interfaz inicial usa
+  HTMX para intercambiar fragmentos HTML y Tailwind CSS Play CDN para estilos
+  durante el aprendizaje; no es una configuración de producción.
 - Recursos de API bajo `/api/v1/`.
 - Aplicaciones iniciales: `accounts`, `customers`, `projects` y `estimates`.
 - Una empresa por instalación; no implementar multitenencia en el MVP.
@@ -139,6 +144,11 @@ módulo, puede contener `models.py`, `admin.py`, `serializers.py`, `views.py`,
 operación requiera lógica de negocio coordinada o transacciones; no se añade una
 capa de servicios a cada CRUD por defecto.
 
+`customers` mantiene separadas las vistas y rutas web (`web_views.py`,
+`web_urls.py`) de las vistas y rutas DRF. Sus plantillas se encuentran bajo
+`apps/customers/templates/customers/`; esto evita modificar o duplicar las rutas
+de API.
+
 Las rutas de los módulos se integran bajo `config/api/v1/urls.py`. Las versiones
 futuras de API no deben alterar silenciosamente el contrato `/api/v1/`.
 
@@ -147,8 +157,8 @@ futuras de API no deben alterar silenciosamente el contrato `/api/v1/`.
 - **accounts:** modelo `User`, clasificación interna/externa, administración de
   cuentas en Django Admin y permisos/grupos. No define `Employee`.
 - **customers:** datos y ciclo de archivado de clientes, y asociación de usuarios
-  externos mediante `CustomerContact`. La API de clientes está implementada; la
-  API de contactos está pendiente.
+  externos mediante `CustomerContact`. La API de clientes y la página web de
+  listado/búsqueda están implementadas; la API de contactos está pendiente.
 - **projects:** proyectos, relación protegida con cliente, estados y archivado.
   El modelo y la API están implementados.
 - **estimates:** aplicación creada; propuestas, revisiones, líneas, importes y
@@ -230,6 +240,13 @@ login por API no están implementadas. Una futura operación de registro deberá
 asignar el tipo externo en el servidor y crear la asociación con el cliente
 mediante un proceso autorizado.
 
+La interfaz web de clientes está bajo `/web/customers/`. Los usuarios anónimos
+se redirigen al login de sesión integrado de Django (`/accounts/login/`); una
+vez autenticados, solo los usuarios internos activos de `administrators` o
+`sales` acceden. La vista reutiliza `IsInternalBusinessUser`; usuarios externos,
+usuarios sin grupo autorizado y cuentas con solo `is_staff` reciben una
+denegación. El listado y la búsqueda usan el ORM y no pasan por la API REST.
+
 El mecanismo concreto para autenticación de clientes externos no está definido
 por esta arquitectura. No incorporar JWT ni OAuth2 sin una necesidad justificada
 y aprobación previa.
@@ -280,6 +297,18 @@ un solo cliente. El serializer rechaza cambios directos de `status` o
 `is_archived`; las acciones `complete` y `cancel` solo permiten transiciones
 desde `active`. El archivado es independiente del estado y exclusivo de
 `administrators`.
+
+Rutas de interfaz web de clientes implementadas:
+
+- `GET /web/customers/`: página HTML completa con nombre, email y teléfono.
+- `GET /web/customers/search/`: fragmento HTML filtrado por nombre o email.
+  HTMX envía la consulta tras una pausa de 400 ms y reemplaza solo el contenedor
+  de resultados.
+
+No hay operaciones web de creación, edición o archivado. La interfaz incluye el
+script de HTMX 2.0.4 y Tailwind Play CDN sin infraestructura Node/npm; el CDN de
+Tailwind está destinado solo al desarrollo y debe sustituirse por assets
+compilados y servidos localmente antes de producción.
 
 Rutas de presupuestos previstas:
 
@@ -354,6 +383,8 @@ SQLite no será el único verificador de producción.
 - **Django `TestCase`:** modelos, relaciones, restricciones y reglas de dominio.
 - **DRF `APITestCase`:** endpoints, autenticación, permisos, serialización y
   respuestas HTTP.
+- **Django `TestCase` para la web:** redirección al login, grupos permitidos,
+  denegación a externos/staff-only, búsqueda y respuesta HTML completa/parcial.
 - Los tests implementados cubren `accounts`, `customers` y `projects`: permisos
   por tipo/estado/grupo, campos y relaciones, archivado, métodos HTTP, estados y
   transiciones. Incluyen protección contra borrar clientes con proyectos.
@@ -362,12 +393,13 @@ SQLite no será el único verificador de producción.
   ```sh
   python manage.py test
   python manage.py test apps.accounts apps.customers apps.projects
+  python manage.py test apps.customers.tests_web
   python manage.py check
   python manage.py check --database default
   python manage.py makemigrations --check --dry-run
   ```
 
-- La suite completa más reciente pasó (**55 tests**). La auditoría técnica y de
+- La suite completa más reciente pasó (**61 tests**). La auditoría técnica y de
   seguridad más reciente no encontró hallazgos críticos, altos ni medios.
 - Los tests de presupuestos y sus cálculos son criterios futuros; esos módulos
   aún no están implementados.
@@ -408,5 +440,6 @@ Estos puntos no deben confundirse con reglas legales o requisitos de producción
 | 2. Accounts | **Modelo `User(AbstractUser)` ampliado con tipo interno/externo; grupos y permisos internos quedan bajo gestión autorizada.** | El tipo no cambia tras crear la cuenta; usuarios externos no reciben privilegios internos; pruebas del modelo pasan. |
 | 3. Customers | **Modelos `Customer`/`CustomerContact` y API REST de clientes implementados; migraciones aplicadas en SQLite.** La API de contactos queda pendiente. | CRUD permitido de forma no destructiva para `administrators`/`sales`; archivado solo para `administrators`; tests API y permisos pasan. |
 | 4. Projects | **Modelo y API REST de proyectos implementados; migración aplicada en SQLite.** | FK obligatoria a cliente; nombre obligatorio y descripción opcional; solo transiciones desde `active`; sin reapertura; archivar no altera estado ni elimina historial; tests pasan. |
-| 5. Estimates | **Pendiente de implementación.** Diseño aprobado para propuestas, revisiones, líneas, cálculos decimales y aceptación/rechazo. | Varias propuestas por proyecto y revisiones por propuesta; revisión enviada inmutable; actor/fecha registrados; EUR y tasa fiscal por revisión; redondeo probado; sin descuentos ni borrado histórico. |
-| 6. Validación de despliegue | **Pendiente:** configurar PostgreSQL y validar allí las migraciones, restricciones y suite de integración. | Endpoints y permisos documentados; respuestas y errores verificables; suite `TestCase`/`APITestCase` pasa contra PostgreSQL. |
+| 5. Interfaz web | **Listado y búsqueda de clientes implementados** con Django Templates y HTMX; Tailwind Play CDN solo para desarrollo. | Acceso restringido a usuarios internos autorizados; HTMX reemplaza el fragmento de resultados; assets preparados localmente antes de producción. |
+| 6. Estimates | **Pendiente de implementación.** Diseño aprobado para propuestas, revisiones, líneas, cálculos decimales y aceptación/rechazo. | Varias propuestas por proyecto y revisiones por propuesta; revisión enviada inmutable; actor/fecha registrados; EUR y tasa fiscal por revisión; redondeo probado; sin descuentos ni borrado histórico. |
+| 7. Validación de despliegue | **Pendiente:** configurar PostgreSQL y validar allí las migraciones, restricciones y suite de integración. | Endpoints y permisos documentados; respuestas y errores verificables; suite `TestCase`/`APITestCase` pasa contra PostgreSQL. |
